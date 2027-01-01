@@ -356,12 +356,27 @@ namespace details
 
         // remove any current value
         void clear()
+    {
+        std::any value;
+        {
         {
             auto lock = winrt::slim_lock_guard(s_lock);
             if (auto variable_storage = get_current_apartment_variable_storage())
             {
-                variable_storage->variables.erase(this);
-                if (variable_storage->variables.size() == 0)
+                if (auto node = variable_storage->variables.extract(this))
+                {
+                    value = std::move(node.mapped());
+                }
+                }
+        }
+
+        // Destroy the value outside the lock, as in set(): its destructor may re-enter
+        // apartment_variable operations, which would deadlock on the non-recursive lock.
+        value.reset();
+
+        auto lock = winrt::slim_lock_guard(s_lock);
+        if (auto variable_storage = get_current_apartment_variable_storage();
+            variable_storage && variable_storage->variables.size() == 0)
                 {
                     s_apartmentStorage.get().erase(test_hook::GetApartmentId());
                 }
